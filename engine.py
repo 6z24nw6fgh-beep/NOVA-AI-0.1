@@ -1,13 +1,19 @@
+
 import json
 import random
 import re
 from pathlib import Path
 
+
 class NOVAEngine:
-    """A transparent rule/retrieval baseline. This is NOT a trained LLM."""
     def __init__(self):
+        self.name = "NOVA"
+        self.owner = "Laksh Digumber"
+        self.memory = {}
+
         data_path = Path(__file__).parent / "data" / "training_examples.jsonl"
         self.examples = []
+
         if data_path.exists():
             for line in data_path.read_text(encoding="utf-8").splitlines():
                 try:
@@ -16,24 +22,85 @@ class NOVAEngine:
                     continue
 
     def respond(self, message: str) -> str:
-        clean = re.sub(r"[^a-z0-9\s']", " ", message.lower())
+        text = message.strip()
+        clean = re.sub(r"[^a-z0-9\s']", " ", text.lower())
         words = set(clean.split())
+
+        if not text:
+            return "I'm listening. Send me a message."
+
+        # Identity
+        if any(x in clean for x in [
+            "who are you", "your name", "what is your name"
+        ]):
+            return "I'm NOVA, an independent AI project created to grow through development and training."
+
+        # Creator
+        if any(x in clean for x in [
+            "who created you", "who made you",
+            "who is your owner", "who owns you",
+            "who developed you", "your creator"
+        ]):
+            return "My creator and owner is Laksh Digumber."
+
+        # Greetings
         if words & {"hello", "hi", "hey", "bonjour"}:
             return random.choice([
-                "Hello. I'm NOVA. What would you like to explore?",
-                "Hey! I'm NOVA. Tell me what's on your mind."
+                "Hello! I'm NOVA. What shall we explore today?",
+                "Hey! Good to hear from you.",
+                "Hello! I'm ready to learn and chat."
             ])
-        if words & {"who", "yourself", "name"}:
-            return "I'm NOVA, an independent AI project we're building step by step."
+
+        # Memory
+        remember = re.match(
+            r"(?:remember that|my name is|i am)\s+(.+)",
+            text,
+            re.IGNORECASE
+        )
+
+        if remember:
+            information = remember.group(1).strip()
+            self.memory["user_information"] = information
+            return "I'll remember that during this session: " + information
+
+        if "what do you remember" in clean:
+            return self.memory.get(
+                "user_information",
+                "I haven't learned anything about you yet."
+            )
+
+        # Help
         if words & {"help", "commands"}:
-            return "You can greet me, ask who I am, or ask a question. My current brain is only a small prototype."
-        best, best_score = None, 0
+            return (
+                "I'm NOVA COMET 1.\n"
+                "You can talk to me, ask about my identity, "
+                "or teach me using examples."
+            )
+
+        # Training example retrieval
+        best = None
+        best_score = 0
+
         for item in self.examples:
-            prompt_words = set(re.sub(r"[^a-z0-9\s']", " ", item.get("input", "").lower()).split())
-            score = len(words & prompt_words)
+            prompt = item.get("input", "").lower()
+            prompt_words = set(
+                re.sub(r"[^a-z0-9\s']", " ", prompt).split()
+            )
+
+            if not prompt_words:
+                continue
+
+            score = len(words & prompt_words) / len(words | prompt_words)
+
             if score > best_score:
-                best, best_score = item, score
-        if best and best_score:
-            return best.get("output", "I don't have an answer for that yet.")
-        return ("I don't know how to answer that yet. My current brain is a small prototype, "
-                "not a trained language model. We can add examples to my dataset as we develop me.")
+                best = item
+                best_score = score
+
+        if best and best_score >= 0.2:
+            return best.get("output", "I don't know that yet.")
+
+        return (
+            "That's an interesting question. "
+            "I don't have enough knowledge to answer accurately yet. "
+            "My knowledge will grow as we improve my training system."
+        )
